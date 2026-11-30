@@ -12,3 +12,10 @@ class SiteError(Exception):
 
     Pesannya dipakai sebagai kolom keterangan pada hasil untuk situs tersebut.
     """
+
+
+class RobotsBlocked(Exception):
+    """robots.txt melarang akses ke halaman yang ingin dibuka.
+
+    Pesannya dipakai sebagai kolom keterangan pada status BLOCKED_ROBOTS.
+    """
