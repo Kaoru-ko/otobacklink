@@ -1,9 +1,8 @@
 # otobacklink
 
 CLI Python untuk memantau backlink yang **sudah dibuat manusia** dan menyiapkan
-draft artikel untuk **dikirim manual**. Gaya pemakaiannya seperti `httpx` dan
-`nuclei`: satu perintah, flag singkat, output ke file, dan bisa dipakai dalam
-pipeline.
+draft artikel untuk **dikirim manual**. Satu perintah, flag singkat, output ke
+file, dan bisa dipakai dalam pipeline.
 
 `otobacklink` tidak membuat akun, tidak memposting, tidak mengirim email, dan
 tidak membuka browser. Semua aksi di situs pihak lain tetap dilakukan manusia.
