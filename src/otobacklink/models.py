@@ -63,6 +63,15 @@ class Article:
     start_line: int
 
 
+@dataclass(frozen=True)
+class ContactInfo:
+    """Kontak publik yang benar-benar ditemukan tertulis di halaman."""
+
+    email: str
+    source_url: str
+    alternatives: tuple[str, ...] = ()
+
+
 @dataclass
 class Result:
     """Hasil pemrosesan satu situs."""
