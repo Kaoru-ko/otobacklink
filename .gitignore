@@ -61,3 +61,6 @@ hasil.jsonl
 *.bak
 *.orig
 *.log
+
+# --- Hasil menjalankan contoh dari root repo ---
+/hasil.txt
