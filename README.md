@@ -11,13 +11,60 @@ tidak membuka browser. Semua aksi di situs pihak lain tetap dilakukan manusia.
 
 Butuh Python 3.11+.
 
-```bash
+### Windows (PowerShell)
+
+Jalankan perintah satu per satu; jangan mencampur perintah PowerShell dan
+komentar gaya bash.
+
+```powershell
+cd D:\akulahaku\otobacklink
 python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"              # dev: pytest dan respx
+.\.venv\Scripts\activate
+pip install -e ".[dev]"
 ```
 
-Setelah itu perintah `otobacklink` tersedia di terminal.
+Awalan `.\` wajib. PowerShell tidak menjalankan perintah dari folder saat ini
+tanpa itu, sehingga `.venv\Scripts\activate` gagal dengan pesan "module could
+not be loaded".
+
+Setelah aktivasi, prompt diawali `(.venv)`. Untuk keluar: `deactivate`.
+
+Jika aktivasi ditolak dengan pesan tentang `running scripts is disabled`, izinkan
+hanya untuk sesi itu:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+### Linux dan macOS
+
+```bash
+cd otobacklink
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### Jika perintah `otobacklink` tidak dikenali
+
+Penyebab paling umum: venv belum aktif, atau pip memasang paket ke Python
+pengguna, bukan ke venv. Pesan `Defaulting to user installation` dan
+`script otobacklink.exe ... is not on PATH` berarti ini yang terjadi.
+
+Cek dengan:
+
+```powershell
+python -c "import sys; print(sys.prefix)"
+Get-Command otobacklink -ErrorAction SilentlyContinue
+```
+
+Jika `sys.prefix` bukan folder `.venv` di dalam proyek, aktifkan venv lalu
+install ulang. Tanpa itu pun, program selalu bisa dijalankan lewat module:
+
+```powershell
+python -m otobacklink -version
+python -m otobacklink read contoh/sites.txt -k contoh/keywords.txt -a contoh/artikel.txt -o hasil.txt
+```
 
 ## Perintah
 
@@ -47,9 +94,17 @@ Contoh:
 
 ```bash
 otobacklink read contoh/sites.txt -k contoh/keywords.txt -a contoh/artikel.txt -o hasil.txt
-cat contoh/sites.txt | otobacklink read - -k contoh/keywords.txt -a contoh/artikel.txt -silent
 otobacklink read contoh/sites.txt -k contoh/keywords.txt -json -o hasil.jsonl
 ```
+
+PowerShell tidak mengenal `cat file |`. Untuk membaca situs dari stdin di
+Windows, pakai:
+
+```powershell
+Get-Content contoh/sites.txt | otobacklink read - -k contoh/keywords.txt -a contoh/artikel.txt -silent
+```
+
+Tanpa venv aktif, ganti `otobacklink` dengan `python -m otobacklink`.
 
 Jika variabel `OTOBACKLINK_CONTACT` diset (misalnya alamat email pengelola),
 nilai itu ditambahkan ke User-Agent sebagai `(+kontak)`.
