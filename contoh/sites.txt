@@ -1,0 +1,6 @@
+# format: situs | jenis | url_bukti | catatan
+# Domain .test tidak pernah menyentuh internet.
+web-a.test | artikel | https://web-a.test/artikel-kursus | artikel sudah terbit
+forum-b.test | profil |  | belum dibuat
+blog-c.test | artikel |  | kontributor tamu, belum dihubungi
+situs-d.test | artikel |  | cek manual

@@ -1,0 +1,9 @@
+Judul: Tips memilih kursus bahasa Inggris online
+
+Belajar bahasa Inggris kini makin mudah. Banyak pelajar memilih {{keyword}} karena jadwalnya fleksibel.
+Untuk melihat daftar materi, silakan lihat {{anchor}} dari {{brand}}.
+---
+Judul: Cara belajar bahasa Inggris tanpa biaya
+
+Tidak semua orang punya anggaran untuk kelas berbayar. Untungnya, ada banyak
+sumber {{keyword}} yang bisa diakses gratis lewat {{anchor}}.

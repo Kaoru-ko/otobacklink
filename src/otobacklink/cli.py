@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
+from pathlib import Path
 
 from . import __version__
 from .errors import InputError
 from .parsers import parse_articles, parse_keywords, parse_sites
+from .report import format_summary, has_internal_error, render_jsonl, render_text
+from .runner import RunOptions, default_brand, process_all
 from .validate import (
     require_articles,
     require_keywords,
@@ -161,14 +165,54 @@ def _load_inputs(args: argparse.Namespace):
 
 def run_read(args: argparse.Namespace) -> int:
     targets, keywords, articles = _load_inputs(args)
-    # Milestone M2-M5 mengisi pemrosesan; sementara cukup validasi input.
-    print(
-        f"Input valid: {len(targets)} situs, "
-        f"{len(keywords) if keywords else 0} keyword, "
-        f"{len(articles) if articles else 0} artikel",
-        file=sys.stderr,
+    brand = args.b or default_brand(keywords, targets)
+    options = RunOptions(
+        brand=brand,
+        concurrency=args.c,
+        timeout=args.t,
+        rate_limit=args.rl,
     )
-    return 0
+
+    def log(message: str) -> None:
+        if args.verbose:
+            print(message, file=sys.stderr, flush=True)
+
+    results: list = [None] * len(targets)
+    stopped = False
+    try:
+        asyncio.run(
+            process_all(
+                targets,
+                keywords,
+                articles,
+                options,
+                log,
+                results=results,
+            )
+        )
+    except KeyboardInterrupt:
+        stopped = True
+
+    finished = [result for result in results if result is not None]
+    if args.json:
+        content = render_jsonl(finished)
+    else:
+        content = render_text(finished, total=len(targets), stopped=stopped)
+
+    output = Path(args.o)
+    output.write_text(content, encoding="utf-8")
+
+    if stopped:
+        print(f"dihentikan; hasil parsial ditulis ke {output}", file=sys.stderr)
+        return 130
+
+    if args.silent:
+        print(output.as_posix())
+    else:
+        print(format_summary(finished))
+        print(f"hasil ditulis ke {output.as_posix()}", file=sys.stderr)
+
+    return 2 if has_internal_error(finished) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -182,9 +226,9 @@ def main(argv: list[str] | None = None) -> int:
     except InputError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        print("dibatalkan oleh pengguna", file=sys.stderr)
-        return 130
+    except OSError as exc:
+        print(f"gagal menulis hasil: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
