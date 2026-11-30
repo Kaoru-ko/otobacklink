@@ -1,9 +1,63 @@
+# --- Python ---
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+
+# --- Paket dan build ---
+*.egg
 *.egg-info/
-.pytest_cache/
-.venv/
+.eggs/
 build/
 dist/
+sdist/
+wheels/
+*.whl
+MANIFEST
+pip-wheel-metadata/
+.pdm-build/
+
+# --- Lingkungan virtual ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Alat pengembangan dan cache ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.cache/
+
+# --- Editor dan OS ---
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Rahasia: jangan pernah di-commit ---
+.env
+.env.*
+!.env.example
+
+# --- Hasil otobacklink ---
+# File output dan draft berisi data orang lain; jangan masuk repo.
 drafts/
 hasil.txt
+hasil.jsonl
+*.jsonl
+
+# --- Berkas sementara ---
+*.tmp
+*.bak
+*.orig
+*.log
