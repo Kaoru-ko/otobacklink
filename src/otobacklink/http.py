@@ -9,13 +9,14 @@ from __future__ import annotations
 import asyncio
 import os
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
 from . import __version__
 from .errors import RobotsBlocked, SiteError
+from .security import is_safe_url
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_ROBOTS_BYTES = 512 * 1024
@@ -47,6 +48,7 @@ class Page:
     url: str
     status_code: int
     text: str
+    truncated: bool = False
 
 
 class HostRateLimiter:
@@ -104,8 +106,9 @@ class HttpClient:
                 "Accept": "text/html,application/xhtml+xml;q=0.9",
             },
             timeout=timeout,
-            follow_redirects=True,
-            max_redirects=MAX_REDIRECTS,
+            # Redirect ditangani manual supaya robots.txt dan rate limit
+            # diperiksa lagi untuk setiap origin baru.
+            follow_redirects=False,
         )
 
     async def __aenter__(self) -> HttpClient:
@@ -174,7 +177,7 @@ class HttpClient:
                         f"robots.txt tidak dapat dibaca (HTTP {status}); akses "
                         "dianggap tidak boleh untuk run ini",
                     )
-                data = await _read_limited(response, MAX_ROBOTS_BYTES)
+                data = (await _read_body(response)).content[:MAX_ROBOTS_BYTES]
         except httpx.TimeoutException:
             return _RobotsRule(
                 None,
@@ -192,43 +195,61 @@ class HttpClient:
         return _RobotsRule(parser, None)
 
     async def fetch_html(self, url: str) -> Page:
-        """GET satu halaman HTML. Melempar RobotsBlocked atau SiteError."""
-        key = host_key(url)
-        reason = await self.robots_blocked_reason(url)
-        if reason is not None:
-            raise RobotsBlocked(reason)
-        rule = self._robots[key]
-        if rule.blocked_reason is not None:
-            # robots.txt tidak terbaca: akses tidak boleh, tapi bukan pelanggaran.
-            raise SiteError(rule.blocked_reason)
-        return await self._fetch_page(url)
+        """GET satu halaman HTML. Melempar RobotsBlocked atau SiteError.
 
-    async def _fetch_page(self, url: str) -> Page:
-        key = host_key(url)
+        Redirect diikuti satu per satu: setiap hop memeriksa robots.txt dan
+        rate limit origin-nya sendiri, dan alamat privat ditolak.
+        """
+        current = url
+        for _hop in range(MAX_REDIRECTS + 1):
+            host = host_key(current)
+            reason = await self.robots_blocked_reason(current)
+            if reason is not None:
+                raise RobotsBlocked(reason)
+            rule = self._robots[host]
+            if rule.blocked_reason is not None:
+                raise SiteError(rule.blocked_reason)
+
+            response = await self._request_once(current)
+            location = response.headers.get("location")
+            if response.status_code not in (301, 302, 303, 307, 308) or not location:
+                return self._to_page(response, current)
+
+            current = _absolute_location(current, location)
+            if not is_safe_url(current):
+                raise SiteError(
+                    f"redirect ke alamat tidak aman ditolak: {_redacted(current)}"
+                )
+        raise SiteError(f"terlalu banyak redirect (maks {MAX_REDIRECTS})")
+
+    async def _request_once(self, url: str) -> httpx.Response:
+        """Satu request tanpa follow redirect; body dibaca dengan batas ukuran."""
         try:
-            await self._limiter.wait(key)
-            async with self._client.stream("GET", url) as response:
-                if response.status_code >= 400:
-                    raise SiteError(
-                        f"HTTP {response.status_code} saat mengambil halaman"
-                    )
-                content_type = response.headers.get("content-type", "")
-                if not _is_html(content_type):
-                    label = content_type.split(";", 1)[0].strip() or "tanpa content-type"
-                    raise SiteError(f"bukan HTML ({label})")
-                data = await _read_limited(response, MAX_RESPONSE_BYTES)
-                encoding = response.encoding or "utf-8"
-                final_url = str(response.url)
-        except httpx.TooManyRedirects as exc:
-            raise SiteError(f"terlalu banyak redirect (maks {MAX_REDIRECTS})") from exc
+            await self._limiter.wait(host_key(url))
+            request = self._client.build_request("GET", url)
+            response = await self._client.send(request, stream=True)
+            try:
+                return await _read_body(response)
+            finally:
+                await response.aclose()
         except httpx.TimeoutException as exc:
             raise SiteError(f"timeout setelah {self._timeout:g} detik") from exc
         except httpx.HTTPError as exc:
             raise SiteError(f"gagal mengambil halaman: {_describe(exc)}") from exc
+
+    def _to_page(self, response: httpx.Response, url: str) -> Page:
+        if response.status_code >= 400:
+            raise SiteError(f"HTTP {response.status_code} saat mengambil halaman")
+        content_type = response.headers.get("content-type", "")
+        if not _is_html(content_type):
+            label = content_type.split(";", 1)[0].strip() or "tanpa content-type"
+            raise SiteError(f"bukan HTML ({label})")
+        encoding = response.encoding or "utf-8"
         return Page(
-            url=final_url,
-            status_code=200,
-            text=data.decode(encoding, errors="replace"),
+            url=url,
+            status_code=response.status_code,
+            text=response.content.decode(encoding, errors="replace"),
+            truncated=bool(getattr(response, "truncated", False)),
         )
 
 
@@ -239,11 +260,30 @@ def _describe(exc: httpx.HTTPError) -> str:
     return str(exc) or exc.__class__.__name__
 
 
-async def _read_limited(response: httpx.Response, limit: int) -> bytes:
-    """Baca body sampai batas byte, lalu berhenti."""
+def _redacted(url: str) -> str:
+    """Sembunyikan kredensial sebelum URL dipakai di pesan error."""
+    parts = urlsplit(url)
+    if not (parts.username or parts.password):
+        return url
+    host = parts.hostname or ""
+    port = f":{parts.port}" if parts.port else ""
+    return urlunsplit((parts.scheme, f"{host}{port}", parts.path, "", ""))
+
+
+def _absolute_location(current: str, location: str) -> str:
+    """Ubah header Location relatif menjadi URL absolut."""
+    return urljoin(current, location.strip())
+
+
+async def _read_body(response: httpx.Response) -> httpx.Response:
+    """Baca body dengan batas ukuran; tandai apakah respons terpotong."""
     buffer = bytearray()
+    truncated = False
     async for chunk in response.aiter_bytes():
         buffer.extend(chunk)
-        if len(buffer) >= limit:
+        if len(buffer) > MAX_RESPONSE_BYTES:
+            truncated = True
             break
-    return bytes(buffer[:limit])
+    response._content = bytes(buffer[:MAX_RESPONSE_BYTES])  # noqa: SLF001
+    setattr(response, "truncated", truncated)
+    return response

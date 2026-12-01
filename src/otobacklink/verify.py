@@ -109,4 +109,16 @@ async def verify_link(
 ) -> LinkCheck:
     """Ambil halaman bukti, lalu cocokkan. Error jaringan dilempar ke pemanggil."""
     page = await client.fetch_html(page_url)
-    return match_links(page.url, page.text, target_url)
+    check = match_links(page.url, page.text, target_url)
+    if page.truncated and check.status is Status.NOT_FOUND:
+        # Bagian halaman yang tidak terbaca tidak bisa disimpulkan tanpa link.
+        return LinkCheck(
+            status=Status.UNREACHABLE,
+            href=None,
+            rel=None,
+            keterangan=(
+                "halaman melebihi batas 2 MB sehingga pemindaian tidak lengkap; "
+                "link belum ditemukan di bagian yang terbaca"
+            ),
+        )
+    return check

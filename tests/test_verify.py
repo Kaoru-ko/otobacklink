@@ -223,3 +223,25 @@ def test_body_is_truncated_at_two_megabytes():
 
     page = asyncio.run(scenario())
     assert len(page.text.encode("utf-8")) <= MAX_RESPONSE_BYTES
+
+
+@respx.mock
+def test_truncated_page_is_not_reported_as_not_found():
+    respx.get("https://big.test/robots.txt").mock(
+        return_value=httpx.Response(200, text=ROBOTS_ALLOW)
+    )
+    padding = "<p>" + ("x" * 1000) + "</p>"
+    html = padding * 2600 + '<a href="https://situskamu.test/kursus">k</a>'
+    respx.get("https://big.test/a").mock(
+        return_value=httpx.Response(
+            200, headers={"content-type": "text/html"}, text=html
+        )
+    )
+
+    async def scenario():
+        async with HttpClient(timeout=10, rate_limit=1000) as client:
+            return await verify_link(client, "https://big.test/a", TARGET)
+
+    check = asyncio.run(scenario())
+    assert check.status is Status.UNREACHABLE
+    assert "tidak lengkap" in check.keterangan
