@@ -162,9 +162,10 @@ Judul: Cara belajar bahasa Inggris tanpa biaya
 Baris pertama header, lalu satu baris per situs dengan urutan sama seperti input:
 
 ```
-# otobacklink v0.1.0 | 2026-11-30 | 4 situs
+# otobacklink v0.1.1 | 2026-11-30 | 5 situs
 [LIVE]        web-a.test | artikel | https://web-a.test/artikel-kursus | kursus bahasa inggris online | dofollow | link ke url tujuan ditemukan di halaman
-[MANUAL]      forum-b.test | profil | - | - | - | buat profil manual, lalu isi url_bukti di sites.txt
+[LIVE]        forum-b.test | artikel | https://forum-b.test/sponsor | insert | sponsored | link ke url tujuan ditemukan di halaman (rel=sponsored, tidak diikuti)
+[MANUAL]      profil-c.test | profil | - | - | - | buat profil manual, lalu isi url_bukti di sites.txt
 [DRAFT_READY] blog-c.test | artikel | - | belajar bahasa inggris gratis | - | draft di drafts/blog-c.test.txt, kirim manual setelah disetujui
 [NO_CONTACT]  situs-d.test | artikel | - | - | - | kontak publik tidak ditemukan, cari manual
 ```
