@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ipaddress
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 from .errors import InputError
@@ -9,6 +11,12 @@ from .models import Article, Keyword, Target
 
 JENIS_VALID = ("profil", "artikel")
 ALLOWED_PLACEHOLDERS = ("keyword", "anchor", "url_tujuan", "brand")
+
+# Host hanya boleh berisi karakter yang sah untuk nama domain. Ini menutup
+# backslash, garis miring, titik dua, dan karakter kontrol yang bisa membuat
+# nama file draft keluar dari folder drafts/.
+_HOST_LABEL_RE = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)*$")
+MAX_HOST_LENGTH = 253
 
 
 def _is_ignored(raw_line: str) -> bool:
@@ -24,10 +32,41 @@ def _normalize_site(value: str) -> tuple[str, str]:
     parsed = urlsplit(candidate)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError(f"situs tidak valid: {value!r}")
+    if parsed.username or parsed.password:
+        raise ValueError(f"situs tidak boleh memuat kredensial: {value!r}")
     host = parsed.hostname.lower().rstrip(".")
+    if not _is_safe_host(host):
+        raise ValueError(f"situs tidak valid: {value!r}")
     path = parsed.path.rstrip("/")
     base_url = urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
     return host, base_url
+
+
+def _is_safe_host(host: str) -> bool:
+    """Host harus nama domain publik; tanpa IP privat, port, atau pemisah path."""
+    if not host or len(host) > MAX_HOST_LENGTH:
+        return False
+    if ":" in host or "/" in host or "\\" in host:
+        return False
+    if any(ord(char) < 32 or ord(char) == 127 for char in host):
+        return False
+    if not _HOST_LABEL_RE.fullmatch(host):
+        return False
+    if host in LOCAL_HOSTNAMES or host.endswith(".localhost"):
+        return False
+    return not _is_private_address(host)
+
+
+def _is_private_address(host: str) -> bool:
+    """True untuk IP literal yang privat, loopback, link-local, atau reserved."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return not address.is_global
+
+
+LOCAL_HOSTNAMES = ("localhost", "localhost.localdomain", "ip6-localhost")
 
 
 def _is_http_url(value: str) -> bool:
@@ -63,6 +102,16 @@ def parse_sites(text: str, source: str = "sites.txt") -> list[Target]:
         url_bukti_raw = parts[2] if len(parts) > 2 else ""
         catatan = parts[3] if len(parts) > 3 else ""
 
+        if len(parts) == 3 and " " in url_bukti_raw:
+            # Penulis kemungkinan lupa menulis kolom url_bukti, sehingga catatan
+            # masuk ke sana. Tolak supaya tidak diam-diam dianggap URL.
+            errors.append(
+                f"{source}:baris {line_no}: kolom ke-3 berisi spasi dan bukan "
+                "URL; kemungkinan kolom url_bukti kosong lalu catatan bergeser "
+                "(format: situs | jenis | url_bukti | catatan)"
+            )
+            continue
+
         jenis = jenis_raw.lower()
         if jenis not in JENIS_VALID:
             errors.append(
@@ -81,6 +130,15 @@ def parse_sites(text: str, source: str = "sites.txt") -> list[Target]:
         if url_bukti is not None and not _is_http_url(url_bukti):
             errors.append(
                 f"{source}:baris {line_no}: url_bukti tidak valid: {url_bukti_raw!r}"
+            )
+            continue
+        if url_bukti is not None and raw.count("|") > 3:
+            # Tanpa kolom kutip, tanda | di url_bukti memotong URL diam-diam
+            # dan menggeser catatan. Lebih baik gagal terang-terangan.
+            errors.append(
+                f"{source}:baris {line_no}: baris memuat lebih dari 3 tanda '|' "
+                "saat url_bukti terisi; tanda '|' di url_bukti atau catatan "
+                "tidak didukung (pakai ';' atau pisahkan dengan satu '|')"
             )
             continue
 

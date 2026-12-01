@@ -177,3 +177,36 @@ def test_drafts_module_has_no_network_or_email_client():
     source = open(drafts_module.__file__, encoding="utf-8").read()
     assert "smtplib" not in source
     assert "httpx" not in source
+
+
+def test_write_draft_sanitizes_site_name_stays_inside_drafts_dir(tmp_path):
+    # Nama situs yang berisi pemisah path tidak boleh keluar dari drafts_dir.
+    from otobacklink.models import Target
+
+    target = Target(
+        situs=r"..\..\escape.test",
+        base_url="https://escape.test",
+        jenis="artikel",
+        url_bukti=None,
+        catatan="",
+        line_no=1,
+    )
+    plan = DraftPlan(
+        keyword=KEYWORD_ONE,
+        article=Article("Isi {{keyword}}", start_line=1),
+        anchor=BRAND,
+        article_index=0,
+    )
+    drafts_dir = tmp_path / "drafts"
+    outcome = write_draft(
+        target=target,
+        plan=plan,
+        brand=BRAND,
+        contact=None,
+        drafts_dir=drafts_dir,
+        created=date(2026, 11, 30),
+    )
+    assert outcome.path.parent == drafts_dir
+    assert outcome.path.resolve().is_relative_to(drafts_dir.resolve())
+    assert "escape.test" in outcome.path.name
+    assert "/" not in outcome.path.name and "\\" not in outcome.path.name

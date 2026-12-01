@@ -161,3 +161,66 @@ def test_require_keywords_and_articles():
 def test_target_dedup_key_strips_www():
     targets = parse_sites("www.web-a.test | artikel\nweb-a.test | artikel\n")
     assert targets[0].dedup_key == targets[1].dedup_key == "web-a.test"
+
+
+def test_sites_rejects_host_with_backslash():
+    with pytest.raises(InputError) as excinfo:
+        parse_sites(r"https://..\..\evil.test/x | artikel" + "\n")
+    assert "baris 1" in str(excinfo.value)
+
+
+def test_sites_rejects_empty_host():
+    with pytest.raises(InputError) as excinfo:
+        parse_sites("https://..//x | artikel\n")
+    assert "baris 1" in str(excinfo.value)
+
+
+def test_sites_rejects_url_bukti_with_pipe():
+    with pytest.raises(InputError) as excinfo:
+        parse_sites(
+            "web-a.test | artikel | https://web-a.test/a | catatan\n"
+            "web-a.test | artikel | https://web-a.test/a|b | catatan\n"
+        )
+    message = str(excinfo.value)
+    assert "baris 2" in message
+    assert "url_bukti" in message
+
+
+def test_sites_requires_full_columns_when_catatan_contains_pipe():
+    with pytest.raises(InputError):
+        parse_sites("forum-b.test | profil | catatan saja\n")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "http://127.0.0.1:8080 | artikel",
+        "http://10.0.0.5 | artikel",
+        "http://169.254.169.254/latest | artikel",
+        "http://[::1]:8080 | artikel",
+        "http://0.0.0.0 | artikel",
+        "localhost:8080 | artikel",
+        "https://user:pass@evil.test | artikel",
+    ],
+)
+def test_sites_rejects_private_hosts_and_credentials(raw):
+    with pytest.raises(InputError) as excinfo:
+        parse_sites(raw + "\n")
+    assert "baris 1" in str(excinfo.value)
+
+
+def test_sites_allows_public_ip():
+    targets = parse_sites("http://8.8.8.8 | artikel\n")
+    assert targets[0].situs == "8.8.8.8"
+
+
+def test_sites_rejects_note_in_url_column_without_fourth_column():
+    with pytest.raises(InputError) as excinfo:
+        parse_sites("situs-d.test | artikel | cek manual\n")
+    assert "baris 1" in str(excinfo.value)
+
+
+def test_sites_allows_pipe_in_note_with_empty_url_bukti():
+    targets = parse_sites("forum-b.test | profil | | catatan | tambahan\n")
+    assert targets[0].url_bukti is None
+    assert targets[0].catatan == "catatan | tambahan"

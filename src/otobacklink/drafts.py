@@ -17,6 +17,11 @@ from .models import Article, ContactInfo, Keyword, Target
 DRAFT_HEADER = "DRAFT ARTIKEL: perlu ditinjau manusia, belum dikirim"
 MAX_OCCURRENCES = 3
 
+# Karakter yang tidak aman untuk nama file. Nama situs sudah divalidasi parser,
+# tapi write_draft juga dipakai langsung (tes, pemanggilan programatik), jadi
+# pengaman ini menjaga satu lapis lagi.
+_UNSAFE_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
+
 PLACEHOLDER_PATTERNS: dict[str, re.Pattern[str]] = {
     name: re.compile(r"\{\{\s*" + name + r"\s*\}\}")
     for name in ("keyword", "anchor", "url_tujuan", "brand")
@@ -174,6 +179,15 @@ def write_draft(
     ]
 
     drafts_dir.mkdir(parents=True, exist_ok=True)
-    path = drafts_dir / f"{target.situs}.txt"
+    path = drafts_dir / f"{_safe_filename(target.situs)}.txt"
+    resolved = path.resolve()
+    if not resolved.is_relative_to(drafts_dir.resolve()):
+        raise ValueError(f"nama draft tidak aman: {target.situs!r}")
     path.write_text("\n".join(lines), encoding="utf-8")
     return DraftOutcome(path=path, warnings=tuple(warnings))
+
+
+def _safe_filename(name: str) -> str:
+    """Ubah nama situs menjadi nama file tunggal tanpa pemisah path."""
+    cleaned = _UNSAFE_FILENAME_CHARS.sub("_", name).strip(" .")
+    return cleaned or "situs-tanpa-nama"
