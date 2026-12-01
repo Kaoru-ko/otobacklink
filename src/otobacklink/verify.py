@@ -45,22 +45,51 @@ def normalize_domain(url: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-def _rel_value(rel: object) -> str | None:
+# Token rel yang membuat mesin pencari tidak mengikuti link. sponsored dan ugc
+# tidak sama dengan nofollow, tapi keduanya bukan link yang diikuti.
+NON_FOLLOW_TOKENS = ("nofollow", "sponsored", "ugc")
+
+
+def rel_tokens(rel: object) -> tuple[str, ...]:
+    """Pecah atribut rel menjadi token huruf kecil, berurutan, tanpa duplikat."""
     if isinstance(rel, str):
-        return rel.strip().lower()
-    if isinstance(rel, list):
-        return " ".join(str(item).lower() for item in rel)
-    return None
+        raw = rel.split()
+    elif isinstance(rel, list):
+        raw = [str(item) for item in rel]
+    else:
+        return ()
+    tokens: list[str] = []
+    for token in raw:
+        cleaned = token.strip().lower()
+        if cleaned and cleaned not in tokens:
+            tokens.append(cleaned)
+    return tuple(tokens)
 
 
-def is_dofollow(rel: str | None) -> bool:
-    """Link tanpa rel nofollow dihitung dofollow."""
-    if not rel:
-        return True
-    return "nofollow" not in rel.split()
+def is_followed(rel: object) -> bool:
+    """False jika rel memuat nofollow, sponsored, atau ugc."""
+    return not any(token in NON_FOLLOW_TOKENS for token in rel_tokens(rel))
 
 
-def extract_links(page_url: str, html: str) -> list[tuple[str, str | None]]:
+# Nama lama dipertahankan agar pemanggil lama tetap jalan.
+is_dofollow = is_followed
+
+
+def describe_rel(rel: object) -> str:
+    """Label kolom rel: token asli, atau 'dofollow' bila rel kosong."""
+    tokens = rel_tokens(rel)
+    return " ".join(tokens) if tokens else "dofollow"
+
+
+def _follow_note(message: str, rel: object) -> str:
+    """Tambahkan status diikuti/tidak diikuti ke keterangan."""
+    if is_followed(rel):
+        return message
+    tokens = " ".join(rel_tokens(rel))
+    return f"{message} (rel={tokens}, tidak diikuti)"
+
+
+def extract_links(page_url: str, html: str) -> list[tuple[str, object]]:
     """Ambil semua (href absolut yang dinormalisasi, nilai rel) dari halaman."""
     soup = BeautifulSoup(html, "lxml")
     links: list[tuple[str, str | None]] = []
@@ -68,7 +97,9 @@ def extract_links(page_url: str, html: str) -> list[tuple[str, str | None]]:
         href = str(anchor["href"]).strip()
         if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
             continue
-        links.append((normalize_url(urljoin(page_url, href)), _rel_value(anchor.get("rel"))))
+        links.append(
+        (normalize_url(urljoin(page_url, href)), anchor.get("rel"))
+    )
     return links
 
 
@@ -83,8 +114,8 @@ def match_links(page_url: str, html: str, target_url: str) -> LinkCheck:
             return LinkCheck(
                 status=Status.LIVE,
                 href=href,
-                rel="dofollow" if is_dofollow(rel) else "nofollow",
-                keterangan="link ke url tujuan ditemukan di halaman",
+                rel=describe_rel(rel),
+                keterangan=_follow_note("link ke url tujuan ditemukan di halaman", rel),
             )
 
     for href, rel in links:
@@ -92,8 +123,10 @@ def match_links(page_url: str, html: str, target_url: str) -> LinkCheck:
             return LinkCheck(
                 status=Status.LINK_DOMAIN_ONLY,
                 href=href,
-                rel="dofollow" if is_dofollow(rel) else "nofollow",
-                keterangan="link mengarah ke domain, bukan halaman tujuan",
+                rel=describe_rel(rel),
+                keterangan=_follow_note(
+                    "link mengarah ke domain, bukan halaman tujuan", rel
+                ),
             )
 
     return LinkCheck(

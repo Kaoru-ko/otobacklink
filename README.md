@@ -173,6 +173,13 @@ Dengan `-json`, setiap baris adalah objek JSON dengan field `status`, `situs`,
 `jenis`, `url`, `anchor`, `rel`, `matched_url`, `keterangan`, `checked_at`
 (UTC, ISO 8601).
 
+Kolom `rel` berisi token asli atribut `rel` yang ditemukan, huruf kecil dan
+berurutan. Jika tautan tidak punya atribut `rel`, nilainya `dofollow`. Tautan
+dengan `nofollow`, `sponsored`, atau `ugc` tidak diikuti mesin pencari; kolom
+`keterangan` menambahkan `(rel=..., tidak diikuti)`. Contoh: `sponsored`,
+`nofollow sponsored`, `ugc`. `LIVE` hanya berarti link ditemukan, bukan berarti
+halaman sudah terindeks Google.
+
 Draft ditulis ke `drafts/<situs>.txt` dan berisi header peninjauan, kontak yang
 ditemukan beserta halaman asalnya, keyword, anchor, link tujuan, lalu isi artikel
 dengan placeholder terisi. File ini hanya untuk dikirim manual oleh manusia.

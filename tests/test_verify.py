@@ -37,7 +37,30 @@ def test_match_links_live_detects_nofollow():
     )
     check = match_links(PAGE, html, TARGET)
     assert check.status is Status.LIVE
-    assert check.rel == "nofollow"
+    assert check.rel == "nofollow sponsored"
+    assert "tidak diikuti" in check.keterangan
+
+
+def test_match_links_sponsored_without_nofollow_is_not_dofollow():
+    html = '<a rel="sponsored" href="https://situskamu.test/kursus">x</a>'
+    check = match_links(PAGE, html, TARGET)
+    assert check.status is Status.LIVE
+    assert check.rel == "sponsored"
+    assert "tidak diikuti" in check.keterangan
+
+
+def test_match_links_ugc_uppercase_is_not_dofollow():
+    html = '<a rel="UGC" href="https://situskamu.test/kursus">x</a>'
+    check = match_links(PAGE, html, TARGET)
+    assert check.rel == "ugc"
+    assert "tidak diikuti" in check.keterangan
+
+
+def test_match_links_plain_link_is_dofollow():
+    html = '<a href="https://situskamu.test/kursus">x</a>'
+    check = match_links(PAGE, html, TARGET)
+    assert check.rel == "dofollow"
+    assert "tidak diikuti" not in check.keterangan
 
 
 def test_match_links_relative_href_stays_on_page_host():
